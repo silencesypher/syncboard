@@ -33,6 +33,13 @@ app
     const httpServer = createServer((req, res) => {
       // ...with the visitor's real IP attached (overwriting any value the browser sent)
       req.headers[CLIENT_IP_HEADER] = resolveClientIp(req);
+      // Temporary diagnostic for a new host: which headers carry the visitor's IP?
+      // Set DEBUG_CLIENT_IP=1, open the site, read the logs, then remove the variable.
+      // (Logs only these address headers, never cookies or other request data.)
+      if (process.env.DEBUG_CLIENT_IP === '1' && req.url === '/api/health?ip') {
+        const { 'x-forwarded-for': xff, 'x-real-ip': realIp, 'true-client-ip': trueClientIp, 'cf-connecting-ip': cfIp } = req.headers;
+        console.log('[client-ip]', JSON.stringify({ remoteAddress: req.socket.remoteAddress, xff, realIp, trueClientIp, cfIp, used: req.headers[CLIENT_IP_HEADER] }));
+      }
       handleRequest(req, res);
     });
     // ...and Socket.IO listens on the same server for its own WebSocket connections

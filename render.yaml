@@ -1,0 +1,50 @@
+# Render Blueprint: describes SyncBoard's services on Render, so the whole setup is
+# created from this file (Render dashboard -> New -> Blueprint -> pick this repo).
+# Free plan: the app sleeps after 15 minutes without traffic and wakes in about a minute.
+# PostgreSQL is NOT here: Render's free Postgres is deleted after 30 days, so the
+# database lives on Neon (free, permanent) and you paste its URL as DATABASE_URL.
+# Reference: https://render.com/docs/blueprint-spec
+
+services:
+  # The app, built from our Dockerfile (runs migrations, then the server)
+  - type: web
+    name: syncboard
+    runtime: docker
+    plan: free
+    region: singapore # keep the app, Redis and the Neon database close together
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health
+    autoDeployTrigger: commit # every push to the main branch deploys
+    envVars:
+      # Render sends traffic to port 10000; our image would otherwise listen on 3000
+      - key: PORT
+        value: '10000'
+      # Neon's DIRECT connection string (see README); you paste it in the dashboard
+      - key: DATABASE_URL
+        sync: false
+      # The site's public address, e.g. https://syncboard.onrender.com
+      - key: NEXTAUTH_URL
+        sync: false
+      # Render generates a random secret once and keeps it
+      - key: NEXTAUTH_SECRET
+        generateValue: true
+      # Redis address from the Key Value service below (private network, no password)
+      - key: REDIS_HOST
+        fromService:
+          type: keyvalue
+          name: syncboard-redis
+          property: host
+      - key: REDIS_PORT
+        fromService:
+          type: keyvalue
+          name: syncboard-redis
+          property: port
+
+  # Redis ("Key Value"). Free: 25 MB, kept in memory only. That's fine for us: we only
+  # keep rate-limit counters and pass live messages between servers, nothing permanent.
+  - type: keyvalue
+    name: syncboard-redis
+    plan: free
+    region: singapore
+    ipAllowList: [] # no access from the internet, only from our own services
+    maxmemoryPolicy: allkeys-lru

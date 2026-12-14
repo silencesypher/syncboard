@@ -97,6 +97,20 @@ docker compose --profile app up --build    # app + PostgreSQL + Redis, http://lo
 The image runs database migrations on start, runs as a non-root user and reports its
 health at `GET /api/health`.
 
+### Deploy for free (Render + Neon)
+
+`render.yaml` is a Render Blueprint: it creates the app (from the Dockerfile) and a Redis
+instance on Render's free plan. PostgreSQL comes from [Neon](https://neon.com)'s free plan.
+
+1. Create a Neon project and copy its **direct** (not pooled) connection string. Add
+   `&connect_timeout=15` so a sleeping database has time to wake up.
+2. In Render: **New → Blueprint**, pick this repository, then fill in `DATABASE_URL` (from Neon)
+   and `NEXTAUTH_URL` (the site's address, e.g. `https://syncboard.onrender.com`).
+3. The first deploy runs the database migrations automatically.
+
+On the free plan the app sleeps after 15 minutes without visitors; the next visit takes
+about a minute while it wakes up.
+
 ### Scripts
 
 | Script | What it does |

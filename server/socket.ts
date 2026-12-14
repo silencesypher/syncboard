@@ -3,7 +3,7 @@ import { Server } from 'socket.io';
 import { createAdapter } from '@socket.io/redis-adapter';
 import { getToken } from 'next-auth/jwt';
 import prisma from '@/lib/prisma';
-import { createRedisClient } from '@/lib/redis';
+import { createRedisClient, getRedisUrl } from '@/lib/redis';
 import { broadcastPresence, getOnlineUserIds } from '@/lib/realtime';
 import {
   boardRoom,
@@ -43,7 +43,7 @@ export async function createSocketServer(httpServer: HttpServer): Promise<IOServ
   //    other server (SUBSCRIBED to Redis) delivers it to its own sockets in that room.
   //    fetchSockets() then also asks the other servers, so presence stays correct.
   // ---------------------------------------------------------------------------
-  if (process.env.REDIS_URL) {
+  if (getRedisUrl()) {
     // Pub/sub needs two connections: a subscribed connection can't send normal commands
     const [pubClient, subClient] = await Promise.all([
       createRedisClient('socket-pub'),
@@ -52,7 +52,7 @@ export async function createSocketServer(httpServer: HttpServer): Promise<IOServ
     io.adapter(createAdapter(pubClient, subClient));
     console.log('> Socket.IO: Redis adapter on (live updates are shared between servers)');
   } else {
-    console.log('> Socket.IO: no REDIS_URL, single-server mode');
+    console.log('> Socket.IO: no Redis configured, single-server mode');
   }
 
   // ---------------------------------------------------------------------------

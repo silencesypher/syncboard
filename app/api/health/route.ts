@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
-import { getRedis, withTimeout } from '@/lib/redis';
+import { getRedis, getRedisUrl, withTimeout } from '@/lib/redis';
 
 // Always run on request: a cached "ok" would hide an outage
 export const dynamic = 'force-dynamic';
@@ -37,7 +37,7 @@ async function checkDatabase(): Promise<Check> {
 }
 
 async function checkRedis(): Promise<Check> {
-  if (!process.env.REDIS_URL) return 'disabled';
+  if (!getRedisUrl()) return 'disabled';
   try {
     const redis = await getRedis();
     if (!redis?.isReady) return 'error';

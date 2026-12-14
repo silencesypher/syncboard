@@ -15,9 +15,20 @@ function describe(error: unknown): string {
   return e?.message || e?.errors?.[0]?.message || e?.code || String(error);
 }
 
+/**
+ * Where Redis is, or undefined when it isn't configured.
+ * Either REDIS_URL (redis://user:password@host:port), or REDIS_HOST + REDIS_PORT:
+ * some hosts (Render's Blueprints) hand out the address as separate host and port.
+ */
+export function getRedisUrl(): string | undefined {
+  if (process.env.REDIS_URL) return process.env.REDIS_URL;
+  if (process.env.REDIS_HOST) return `redis://${process.env.REDIS_HOST}:${process.env.REDIS_PORT || 6379}`;
+  return undefined;
+}
+
 /** Creates a client that is already connected. Throws if Redis can't be reached at all. */
 export async function createRedisClient(name: string): Promise<RedisClient> {
-  const url = process.env.REDIS_URL;
+  const url = getRedisUrl();
   let hasConnected = false;
 
   const client = createClient({
@@ -46,7 +57,7 @@ export async function createRedisClient(name: string): Promise<RedisClient> {
 
 /** The shared client, or null when Redis isn't configured or can't be reached. */
 export function getRedis(): Promise<RedisClient | null> {
-  if (!process.env.REDIS_URL) return Promise.resolve(null);
+  if (!getRedisUrl()) return Promise.resolve(null);
 
   globalThis.redisClient ??= createRedisClient('app').catch((error) => {
     console.error('[redis] could not connect:', describe(error));
