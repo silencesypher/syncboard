@@ -6,16 +6,7 @@ export default function Footer() {
       <div className="max-w-7xl mx-auto flex flex-col md:flex-row items-center justify-between gap-4">
         <Logo size="sm" />
         <p className="text-sm text-surface-500">
-          © {new Date().getFullYear()} SyncBoard · Based on{' '}
-          <a
-            href="https://github.com/AmnaKhan1323/syncboard"
-            className="underline hover:text-surface-300"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            SyncBoard by Amna Khan
-          </a>{' '}
-          (MIT)
+          © {new Date().getFullYear()} SyncBoard
         </p>
       </div>
     </footer>
