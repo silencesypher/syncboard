@@ -3,6 +3,9 @@ import { getServerSession } from 'next-auth';
 import type { Prisma, Role } from '@prisma/client';
 import { authOptions } from '@/lib/auth';
 import prisma from '@/lib/prisma';
+import { hasRole } from '@/lib/roles';
+
+export { hasRole, outranks } from '@/lib/roles';
 
 // ---------------------------------------------------------------------------
 // Small helpers shared by every API route, so each route stays short and
@@ -28,12 +31,7 @@ export async function readJson(req: Request): Promise<unknown> {
 // Permissions
 // ---------------------------------------------------------------------------
 
-// Higher number = more power. OWNER can do everything an ADMIN can, and more.
-const roleRank: Record<Role, number> = { MEMBER: 1, ADMIN: 2, OWNER: 3 };
-
-export function hasRole(role: Role, minimum: Role): boolean {
-  return roleRank[role] >= roleRank[minimum];
-}
+// (The role rules themselves live in lib/roles.ts, so the browser can use them too.)
 
 /** The user's membership row for this board, or null if they aren't a member. */
 export function getMembership(boardId: string, userId: string) {
@@ -106,6 +104,11 @@ export const publicUserSelect = {
   image: true,
 } satisfies Prisma.UserSelect;
 
+/** A board member with their public user details */
+export const memberInclude = {
+  user: { select: publicUserSelect },
+} satisfies Prisma.BoardMemberInclude;
+
 /** A task as the frontend wants it: with the assignee's public details. */
 export const taskInclude = {
   assignee: { select: publicUserSelect },
@@ -124,7 +127,7 @@ export const fullBoardInclude = {
   },
   members: {
     orderBy: { joinedAt: 'asc' },
-    include: { user: { select: publicUserSelect } },
+    include: memberInclude,
   },
   createdBy: { select: publicUserSelect },
 } satisfies Prisma.BoardInclude;

@@ -71,6 +71,18 @@ export const createMessageSchema = z.object({
   content: z.string().trim().min(1, 'Message cannot be empty').max(2000, 'Message is too long (2000 characters max)'),
 });
 
+// ----- Members -----
+const assignableRole = z.enum(['ADMIN', 'MEMBER'], {
+  errorMap: () => ({ message: 'Role must be Admin or Member' }), // OWNER can't be given out
+});
+
+export const addMemberSchema = z.object({
+  email: z.string().trim().toLowerCase().email('Enter a valid email address'),
+  role: assignableRole.default('MEMBER'),
+});
+
+export const updateMemberSchema = z.object({ role: assignableRole });
+
 export const registerSchema = z.object({
   name: z.string().min(2, 'Name must be at least 2 characters').max(50),
   email: z.string().email('Invalid email address'),

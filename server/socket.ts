@@ -4,7 +4,7 @@ import { createAdapter } from '@socket.io/redis-adapter';
 import { getToken } from 'next-auth/jwt';
 import prisma from '@/lib/prisma';
 import { createRedisClient } from '@/lib/redis';
-import { fetchSocketsSafely } from '@/lib/realtime';
+import { broadcastPresence, getOnlineUserIds } from '@/lib/realtime';
 import {
   boardRoom,
   type ClientToServerEvents,
@@ -23,18 +23,6 @@ function parseCookies(header: string | undefined): Record<string, string> {
     if (index > 0) cookies[part.slice(0, index).trim()] = decodeURIComponent(part.slice(index + 1).trim());
   }
   return cookies;
-}
-
-/** Tells everyone in the board's room who is online (each user once, even with several tabs open). */
-async function broadcastPresence(io: IOServer, boardId: string) {
-  const onlineUserIds = await getOnlineUserIds(io, boardId);
-  io.to(boardRoom(boardId)).emit('presence', { boardId, onlineUserIds });
-}
-
-/** Unique user ids of everyone in the board's room, on all servers */
-async function getOnlineUserIds(io: IOServer, boardId: string) {
-  const sockets = await fetchSocketsSafely(io, boardRoom(boardId));
-  return Array.from(new Set(sockets.map((s) => s.data.userId)));
 }
 
 export async function createSocketServer(httpServer: HttpServer): Promise<IOServer> {

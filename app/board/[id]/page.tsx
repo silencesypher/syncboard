@@ -2,12 +2,14 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useSession } from 'next-auth/react';
 import { AnimatePresence } from 'framer-motion';
 import { MessageSquare, X } from 'lucide-react';
 import ChatPanel from '@/components/ChatPanel';
 import Header from '@/components/Header';
 import KanbanBoard from '@/components/KanbanBoard';
+import MembersModal from '@/components/MembersModal';
 import TaskModal from '@/components/TaskModal';
 import Avatar from '@/components/ui/Avatar';
 import Button from '@/components/ui/Button';
@@ -18,11 +20,12 @@ import { useBoardStore } from '@/store/boardStore';
 import { cn } from '@/lib/utils';
 import type { Board } from '@/types';
 
-type Status = 'loading' | 'ready' | 'not-found' | 'deleted' | 'error';
+type Status = 'loading' | 'ready' | 'not-found' | 'deleted' | 'removed' | 'error';
 
 // Pages get the URL's dynamic segments as `params`: /board/abc123 -> params.id = 'abc123'
 export default function BoardPage({ params }: { params: { id: string } }) {
   const boardId = params.id;
+  const router = useRouter();
   const { data: session } = useSession();
   const board = useBoardStore((s) => s.board);
   const setBoard = useBoardStore((s) => s.setBoard);
@@ -31,6 +34,7 @@ export default function BoardPage({ params }: { params: { id: string } }) {
   const [syncError, setSyncError] = useState('');
   const [openTaskId, setOpenTaskId] = useState<string | null>(null);
   const [chatOpen, setChatOpen] = useState(false);
+  const [membersOpen, setMembersOpen] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
 
   const chat = useChat(boardId, status === 'ready');
@@ -82,6 +86,15 @@ export default function BoardPage({ params }: { params: { id: string } }) {
       // Handlers are kept in a ref that is updated on every render, so chatOpen is current here
       if (!chatOpen) setUnreadCount((n) => n + 1);
     },
+    onMemberRemoved: (userId) => {
+      // Someone removed US (or we left in another tab): the board isn't ours to see anymore.
+      // Changing the status also closes the live connection (enabled becomes false).
+      if (userId !== session?.user?.id) return;
+      setOpenTaskId(null);
+      setChatOpen(false);
+      setMembersOpen(false);
+      setStatus('removed');
+    },
   });
 
   const toggleChat = () => {
@@ -102,20 +115,29 @@ export default function BoardPage({ params }: { params: { id: string } }) {
   if (status !== 'ready' || !board) {
     const notFound = status === 'not-found';
     const deleted = status === 'deleted';
+    const removed = status === 'removed';
     return (
       <PageShell>
         <div className="flex-1 flex flex-col items-center justify-center text-center px-6">
           <h1 className="text-xl font-bold mb-2">
-            {deleted ? 'This board was deleted' : notFound ? 'Board not found' : 'Could not load this board'}
+            {deleted
+              ? 'This board was deleted'
+              : removed
+                ? 'You no longer have access to this board'
+                : notFound
+                  ? 'Board not found'
+                  : 'Could not load this board'}
           </h1>
           <p className="text-surface-400 mb-6">
             {deleted
               ? 'Its owner deleted it while you had it open.'
-              : notFound
+              : removed
+                ? 'You were removed from it, or left it in another tab.'
+                : notFound
                 ? "This board doesn't exist, or you're not a member of it."
                 : 'Please try again.'}
           </p>
-          {notFound || deleted ? (
+          {notFound || deleted || removed ? (
             <Link href="/dashboard" className="text-brand-400 hover:text-brand-300 font-medium">
               Back to your boards
             </Link>
@@ -166,7 +188,12 @@ export default function BoardPage({ params }: { params: { id: string } }) {
               </span>
             )}
           </button>
-          <div className="flex items-center -space-x-2" aria-label={`${onlineUserIds.length} of ${board.members.length} members online`}>
+          <button
+            onClick={() => setMembersOpen(true)}
+            title="Board members"
+            aria-label={`Board members: ${board.members.length}, ${onlineUserIds.length} online`}
+            className="flex items-center -space-x-2 rounded-full p-0.5 hover:ring-2 hover:ring-surface-700 transition-shadow"
+          >
             {/* Online members first */}
             {[...board.members]
               .sort((a, b) => Number(onlineUserIds.includes(b.userId)) - Number(onlineUserIds.includes(a.userId)))
@@ -174,7 +201,7 @@ export default function BoardPage({ params }: { params: { id: string } }) {
               .map((m) => {
                 const isOnline = onlineUserIds.includes(m.userId);
                 return (
-                  <div key={m.userId} title={`${m.user.name ?? m.user.email} (${m.role.toLowerCase()})${isOnline ? ' · online' : ''}`}>
+                  <div key={m.userId} title={`${m.user.name ?? m.user.email} (${m.role.toLowerCase()})${isOnline ? ' · online' : ''}`} aria-hidden>
                     <Avatar
                       name={m.user.name}
                       image={m.user.image}
@@ -185,7 +212,12 @@ export default function BoardPage({ params }: { params: { id: string } }) {
                   </div>
                 );
               })}
-          </div>
+            {board.members.length > 5 && (
+              <span className="w-8 h-8 rounded-full bg-surface-800 ring-2 ring-surface-950 flex items-center justify-center text-xs text-surface-300">
+                +{board.members.length - 5}
+              </span>
+            )}
+          </button>
         </div>
       </div>
 
@@ -222,6 +254,19 @@ export default function BoardPage({ params }: { params: { id: string } }) {
             members={board.members}
             boardId={board.id}
             onClose={() => setOpenTaskId(null)}
+          />
+        )}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {membersOpen && myRole && session?.user?.id && (
+          <MembersModal
+            boardId={board.id}
+            members={board.members}
+            myId={session.user.id}
+            myRole={myRole}
+            onClose={() => setMembersOpen(false)}
+            onLeft={() => router.push('/dashboard')}
           />
         )}
       </AnimatePresence>

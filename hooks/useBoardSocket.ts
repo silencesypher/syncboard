@@ -17,6 +17,8 @@ interface BoardSocketHandlers {
   onBoardDeleted: () => void;
   /** Someone sent a chat message */
   onMessage: (message: ChatMessage) => void;
+  /** Someone was removed from the board (or left it). Maybe us! */
+  onMemberRemoved: (userId: string) => void;
 }
 
 /**
@@ -79,7 +81,10 @@ export function useBoardSocket(boardId: string, enabled: boolean, handlers: Boar
       if (eventBoardId !== boardId) return;
       if (event.type === 'board:deleted') handlersRef.current.onBoardDeleted();
       else if (event.type === 'message:created') handlersRef.current.onMessage(event.message);
-      else useBoardStore.getState().applyEvent(event); // getState(): read the store outside React
+      else {
+        useBoardStore.getState().applyEvent(event); // getState(): read the store outside React
+        if (event.type === 'member:removed') handlersRef.current.onMemberRemoved(event.userId);
+      }
     });
 
     // Cleanup: leaving the page (or switching board) closes the connection,

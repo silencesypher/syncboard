@@ -27,6 +27,29 @@ export function broadcastToBoard(options: BroadcastOptions): void {
   send(options).catch((error) => console.error('[realtime] broadcast failed:', error));
 }
 
+/**
+ * Someone lost access to a board (removed, or left). Two things, in this order:
+ *  1. tell everyone (including that person, whose page then shows "no access")
+ *  2. take that person's connections OUT of the board's room on every server, so
+ *     they get no more updates even if their browser ignores step 1.
+ *     (Saving the change in the database isn't enough: an open connection that
+ *     already joined the room would otherwise keep receiving everything.)
+ */
+export function revokeLiveAccess({ removedUserId, ...options }: Omit<BroadcastOptions, 'event'> & { removedUserId: string }): void {
+  (async () => {
+    await send({ ...options, event: { type: 'member:removed', userId: removedUserId } });
+
+    const io = globalThis.socketServer;
+    if (!io) return;
+    const room = boardRoom(options.boardId);
+    const sockets = await fetchSocketsSafely(io, room);
+    for (const socket of sockets) {
+      if (socket.data.userId === removedUserId) socket.leave(room); // works across servers via Redis
+    }
+    await broadcastPresence(io, options.boardId);
+  })().catch((error) => console.error('[realtime] revoking access failed:', error));
+}
+
 async function send({ boardId, event, req, userId }: BroadcastOptions) {
   const io = globalThis.socketServer;
   if (!io) return; // e.g. started with plain `next dev`: no live updates, but saving still works
@@ -60,6 +83,18 @@ export async function fetchSocketsSafely(io: IOServer, room: string) {
     console.error('[realtime] could not reach the other servers, using this one only:', (error as Error).message);
     return io.local.in(room).fetchSockets();
   }
+}
+
+/** Tells everyone in the board's room who is online (each user once, even with several tabs open). */
+export async function broadcastPresence(io: IOServer, boardId: string) {
+  const onlineUserIds = await getOnlineUserIds(io, boardId);
+  io.to(boardRoom(boardId)).emit('presence', { boardId, onlineUserIds });
+}
+
+/** Unique user ids of everyone in the board's room, on all servers */
+export async function getOnlineUserIds(io: IOServer, boardId: string) {
+  const sockets = await fetchSocketsSafely(io, boardRoom(boardId));
+  return Array.from(new Set(sockets.map((s) => s.data.userId)));
 }
 
 /**

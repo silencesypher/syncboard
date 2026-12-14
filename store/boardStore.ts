@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { Board, Column, Task } from '@/types';
+import type { Board, BoardMemberWithUser, Column, Role, Task } from '@/types';
 import type { BoardEvent } from '@/types/socket';
 
 // ---------------------------------------------------------------------------
@@ -42,6 +42,9 @@ interface BoardState {
   moveTask: (taskId: string, toColumnId: string, toIndex: number) => void;
 
   /** Applies a change made by someone else (it arrived over the live connection) */
+  addMember: (member: BoardMemberWithUser) => void;
+  setMemberRole: (userId: string, role: Role) => void;
+  removeMember: (userId: string) => void;
   applyEvent: (event: BoardEvent) => void;
 }
 
@@ -130,6 +133,31 @@ export const useBoardStore = create<BoardState>((set, get) => {
         });
       }),
 
+    // ---- Members ----
+
+    addMember: (member) =>
+      updateBoard((board) =>
+        board.members.some((m) => m.userId === member.userId) ? board : { ...board, members: [...board.members, member] }
+      ),
+
+    setMemberRole: (userId, role) =>
+      updateBoard((board) => ({
+        ...board,
+        members: board.members.map((m) => (m.userId === userId ? { ...m, role } : m)),
+      })),
+
+    // Same as the server: their tasks on this board become unassigned
+    removeMember: (userId) =>
+      updateBoard((board) => ({
+        ...board,
+        members: board.members.filter((m) => m.userId !== userId),
+        columns: board.columns.map((c) =>
+          c.tasks.some((t) => t.assigneeId === userId)
+            ? { ...c, tasks: c.tasks.map((t) => (t.assigneeId === userId ? { ...t, assigneeId: null, assignee: null } : t)) }
+            : c
+        ),
+      })),
+
     // ---- Live updates ----
     // Every remote change is translated into one of the actions above, so there is
     // exactly ONE place that knows how each kind of change affects the board.
@@ -164,6 +192,12 @@ export const useBoardStore = create<BoardState>((set, get) => {
           return store.removeTask(event.taskId);
         case 'message:created':
           return; // chat messages aren't board state: the chat (useChat) handles them
+        case 'member:added':
+          return store.addMember(event.member);
+        case 'member:updated':
+          return store.setMemberRole(event.userId, event.role);
+        case 'member:removed':
+          return store.removeMember(event.userId);
         default: {
           // "Exhaustiveness check": if a new event type is added to BoardEvent and
           // not handled above, `event` is no longer `never` here -> TypeScript error.
