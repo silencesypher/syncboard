@@ -2,10 +2,25 @@ import { NextRequest, NextResponse } from 'next/server';
 import bcrypt from 'bcryptjs';
 import prisma from '@/lib/prisma';
 import { registerSchema } from '@/lib/validations';
+import { readClientIp } from '@/lib/clientIp';
+import { formatRetryAfter, hitRateLimit } from '@/lib/rateLimit';
+
+// At most 5 sign-ups per hour from one IP address (stops scripts creating accounts)
+const MAX_SIGNUPS_PER_IP = 5;
+const SIGNUP_WINDOW_SECONDS = 60 * 60;
 
 // POST /api/auth/register  — body: { name, email, password }
 export async function POST(req: NextRequest) {
   try {
+    const limit = await hitRateLimit(`register:ip:${readClientIp(req.headers)}`, MAX_SIGNUPS_PER_IP, SIGNUP_WINDOW_SECONDS);
+    if (limit.limited) {
+      return NextResponse.json(
+        { error: `Too many sign-ups from your network. Please try again ${formatRetryAfter(limit.retryAfterSeconds)}.` },
+        // 429 Too Many Requests, and Retry-After tells well-behaved clients when to come back
+        { status: 429, headers: { 'Retry-After': String(limit.retryAfterSeconds) } }
+      );
+    }
+
     const body = await req.json().catch(() => null);
 
     // 1. Validate the input (never trust what the browser sends)

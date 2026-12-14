@@ -19,7 +19,15 @@ interface BroadcastOptions {
   userId: string;
 }
 
-export function broadcastToBoard({ boardId, event, req, userId }: BroadcastOptions) {
+/**
+ * Fire-and-forget: the API response doesn't wait for the broadcast.
+ * (Finding the sender may ask other servers through Redis, which takes a moment.)
+ */
+export function broadcastToBoard(options: BroadcastOptions): void {
+  send(options).catch((error) => console.error('[realtime] broadcast failed:', error));
+}
+
+async function send({ boardId, event, req, userId }: BroadcastOptions) {
   const io = globalThis.socketServer;
   if (!io) return; // e.g. started with plain `next dev`: no live updates, but saving still works
 
@@ -28,12 +36,30 @@ export function broadcastToBoard({ boardId, event, req, userId }: BroadcastOptio
   // The browser that made the change already shows it (optimistic update), so it
   // sends its own socket id and we skip it. We only accept the id if that
   // connection really belongs to the same user, so nobody can mute someone else.
+  // Every socket is also in a room named after its own id, and fetchSockets()
+  // searches ALL servers (via Redis): the connection may live on another server
+  // than the one handling this HTTP request.
   const senderSocketId = req.headers.get(SOCKET_ID_HEADER);
-  if (senderSocketId && io.sockets.sockets.get(senderSocketId)?.data.userId === userId) {
-    target = target.except(senderSocketId);
+  if (senderSocketId) {
+    const [sender] = await fetchSocketsSafely(io, senderSocketId);
+    if (sender?.data.userId === userId) target = target.except(senderSocketId);
   }
 
   target.emit('board:event', { boardId, event });
+}
+
+/**
+ * The sockets in a room on ALL servers. Asking the other servers goes through
+ * Redis; if that fails (Redis down), fall back to the sockets on THIS server
+ * rather than failing completely.
+ */
+export async function fetchSocketsSafely(io: IOServer, room: string) {
+  try {
+    return await io.in(room).fetchSockets();
+  } catch (error) {
+    console.error('[realtime] could not reach the other servers, using this one only:', (error as Error).message);
+    return io.local.in(room).fetchSockets();
+  }
 }
 
 /**

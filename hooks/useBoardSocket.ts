@@ -38,7 +38,8 @@ export function useBoardSocket(boardId: string, enabled: boolean, handlers: Boar
 
     // No URL: connect to the same server the page came from. The browser sends
     // the login cookie automatically, which is how the server knows who we are.
-    const socket: BoardSocket = io();
+    // WebSocket only, matching the server (see server/socket.ts)
+    const socket: BoardSocket = io({ transports: ['websocket'] });
 
     const joinBoard = () => {
       socket.emit('join-board', boardId, (result) => {

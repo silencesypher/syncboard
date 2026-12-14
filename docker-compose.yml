@@ -12,5 +12,16 @@ services:
     volumes:
       - postgres_data:/var/lib/postgresql/data
 
+  # In-memory data store. We use it for two things:
+  #  1. Socket.IO's Redis adapter: lets several app servers share live updates
+  #  2. Rate limiting: counting sign-in / sign-up attempts
+  # Nothing in Redis has to survive a restart, so it gets no volume.
+  redis:
+    image: redis:7-alpine
+    container_name: syncboard-redis
+    restart: unless-stopped
+    ports:
+      - '6379:6379'
+
 volumes:
   postgres_data:

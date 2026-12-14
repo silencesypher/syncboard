@@ -1,7 +1,10 @@
 import type { Server as HttpServer } from 'node:http';
 import { Server } from 'socket.io';
+import { createAdapter } from '@socket.io/redis-adapter';
 import { getToken } from 'next-auth/jwt';
 import prisma from '@/lib/prisma';
+import { createRedisClient } from '@/lib/redis';
+import { fetchSocketsSafely } from '@/lib/realtime';
 import {
   boardRoom,
   type ClientToServerEvents,
@@ -24,17 +27,45 @@ function parseCookies(header: string | undefined): Record<string, string> {
 
 /** Tells everyone in the board's room who is online (each user once, even with several tabs open). */
 async function broadcastPresence(io: IOServer, boardId: string) {
-  const sockets = await io.in(boardRoom(boardId)).fetchSockets();
-  const onlineUserIds = Array.from(new Set(sockets.map((s) => s.data.userId)));
+  const onlineUserIds = await getOnlineUserIds(io, boardId);
   io.to(boardRoom(boardId)).emit('presence', { boardId, onlineUserIds });
 }
 
-export function createSocketServer(httpServer: HttpServer): IOServer {
+/** Unique user ids of everyone in the board's room, on all servers */
+async function getOnlineUserIds(io: IOServer, boardId: string) {
+  const sockets = await fetchSocketsSafely(io, boardRoom(boardId));
+  return Array.from(new Set(sockets.map((s) => s.data.userId)));
+}
+
+export async function createSocketServer(httpServer: HttpServer): Promise<IOServer> {
   const io: IOServer = new Server(httpServer, {
     // Same origin as the website, so no CORS settings are needed.
     // Leave other WebSocket upgrades alone: Next.js's hot reload uses one too.
     destroyUpgrade: false,
+    // WebSocket only (no HTTP long-polling fallback). With several servers behind a
+    // load balancer, polling needs "sticky sessions" (every request of one client
+    // must reach the same server); a single WebSocket connection doesn't.
+    transports: ['websocket'],
   });
+
+  // ---------------------------------------------------------------------------
+  // 0. Scaling out: the Redis adapter.
+  //    Normally io.to(room).emit() only reaches sockets connected to THIS server.
+  //    With the adapter, every server also PUBLISHES the message to Redis, and every
+  //    other server (SUBSCRIBED to Redis) delivers it to its own sockets in that room.
+  //    fetchSockets() then also asks the other servers, so presence stays correct.
+  // ---------------------------------------------------------------------------
+  if (process.env.REDIS_URL) {
+    // Pub/sub needs two connections: a subscribed connection can't send normal commands
+    const [pubClient, subClient] = await Promise.all([
+      createRedisClient('socket-pub'),
+      createRedisClient('socket-sub'),
+    ]);
+    io.adapter(createAdapter(pubClient, subClient));
+    console.log('> Socket.IO: Redis adapter on (live updates are shared between servers)');
+  } else {
+    console.log('> Socket.IO: no REDIS_URL, single-server mode');
+  }
 
   // ---------------------------------------------------------------------------
   // 1. Authentication: runs once per connection, BEFORE 'connection'.
@@ -76,8 +107,7 @@ export function createSocketServer(httpServer: HttpServer): IOServer {
         socket.data.boardId = boardId;
 
         await broadcastPresence(io, boardId); // tells everyone, including this socket
-        const sockets = await io.in(boardRoom(boardId)).fetchSockets();
-        ack({ ok: true, onlineUserIds: Array.from(new Set(sockets.map((s) => s.data.userId))) });
+        ack({ ok: true, onlineUserIds: await getOnlineUserIds(io, boardId) });
       } catch (error) {
         console.error('[socket] join-board failed:', error);
         ack({ ok: false, error: 'Server error' });
