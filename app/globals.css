@@ -7,3 +7,20 @@
     @apply bg-surface-950 text-white;
   }
 }
+
+/* Reusable class names, built from Tailwind utilities with @apply */
+@layer components {
+  /* Frosted-glass card: semi-transparent background + blur of what's behind it */
+  .glass-card {
+    @apply bg-white/[0.05] backdrop-blur-xl border border-white/[0.08] rounded-xl shadow-lg;
+  }
+
+  .glass-card-hover {
+    @apply glass-card transition-all duration-300 hover:bg-white/[0.08] hover:border-white/[0.12] hover:shadow-xl hover:shadow-brand-500/5;
+  }
+
+  /* Gradient-coloured text: paint a gradient background, then clip it to the letters */
+  .gradient-text {
+    @apply bg-gradient-to-r from-brand-400 via-cyan-400 to-teal-400 bg-clip-text text-transparent;
+  }
+}

@@ -1,25 +1,28 @@
-import Link from 'next/link';
+import { getServerSession } from 'next-auth';
+import { authOptions } from '@/lib/auth';
+import Navbar from '@/components/landing/Navbar';
+import Hero from '@/components/landing/Hero';
+import Features from '@/components/landing/Features';
+import HowItWorks from '@/components/landing/HowItWorks';
+import CallToAction from '@/components/landing/CallToAction';
+import Footer from '@/components/landing/Footer';
 
-// Simple home page for now — step 7 turns this into the full landing page.
-export default function Home() {
+// A server component: it reads the session on the server, then passes
+// `isSignedIn` down so the buttons say "Go to dashboard" for logged-in users.
+export default async function LandingPage() {
+  const session = await getServerSession(authOptions);
+  const isSignedIn = !!session;
+
   return (
-    <main className="min-h-screen flex flex-col items-center justify-center gap-6">
-      <h1 className="text-5xl font-bold text-brand-400">SyncBoard</h1>
-      <p className="text-2xl">Real-time collaborative workspace</p>
-      <div className="flex gap-3">
-        <Link
-          href="/auth/signin"
-          className="px-5 py-2.5 rounded-xl bg-surface-800 hover:bg-surface-700 border border-surface-700/50 text-sm font-medium transition-colors"
-        >
-          Sign in
-        </Link>
-        <Link
-          href="/auth/signup"
-          className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-brand-600 to-cyan-600 hover:from-brand-500 hover:to-cyan-500 text-sm font-medium transition-colors"
-        >
-          Get started
-        </Link>
-      </div>
-    </main>
+    <div className="min-h-screen">
+      <Navbar isSignedIn={isSignedIn} />
+      <main>
+        <Hero isSignedIn={isSignedIn} />
+        <HowItWorks />
+        <Features />
+        <CallToAction isSignedIn={isSignedIn} />
+      </main>
+      <Footer />
+    </div>
   );
 }
