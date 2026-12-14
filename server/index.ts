@@ -3,12 +3,16 @@
 // One Node.js process now serves BOTH the Next.js app and Socket.IO, on ONE port.
 //   http://localhost:3000/...          -> Next.js (pages and API routes)
 //   ws://localhost:3000/socket.io/...  -> Socket.IO
+//
+// Development: `npm run dev` runs this TypeScript file directly (tsx).
+// Production:  `npm run build` also compiles it to dist/server.js (esbuild), and
+//              `npm start` runs that plain JavaScript file with node.
 import { createServer } from 'node:http';
 import next from 'next';
 import { CLIENT_IP_HEADER, resolveClientIp } from '@/lib/clientIp';
 import { createSocketServer } from './socket';
 
-const dev = process.env.NODE_ENV !== 'production'; // `npm start` sets NODE_ENV=production
+const dev = process.env.NODE_ENV !== 'production'; // `npm start` and the Docker image set NODE_ENV=production
 const port = Number(process.env.PORT) || 3000;
 const hostname = 'localhost';
 
@@ -32,11 +36,32 @@ app
       handleRequest(req, res);
     });
     // ...and Socket.IO listens on the same server for its own WebSocket connections
-    await createSocketServer(httpServer); // waits for Redis, if configured
+    const io = await createSocketServer(httpServer); // waits for Redis, if configured
 
     httpServer.listen(port, () => {
       console.log(`> Ready on http://${hostname}:${port} (${dev ? 'development' : 'production'})`);
     });
+
+    // Graceful shutdown. When a new version is deployed (or the app is scaled down),
+    // the platform sends SIGTERM and waits a little before force-killing the process.
+    // We use that time to stop accepting new connections and close the open ones
+    // properly, so browsers notice at once and reconnect (to another server), instead
+    // of waiting for a timeout. Ctrl+C in a terminal sends SIGINT: same thing.
+    let shuttingDown = false;
+    const shutdown = (signal: NodeJS.Signals) => {
+      if (shuttingDown) return;
+      shuttingDown = true;
+      console.log(`> ${signal} received, shutting down...`);
+      // io.close() disconnects every socket AND closes the HTTP server
+      io.close(() => {
+        console.log('> Closed. Bye!');
+        process.exit(0);
+      });
+      // Don't hang for ever (e.g. a slow request): give up after 10 seconds
+      setTimeout(() => process.exit(1), 10_000).unref();
+    };
+    process.on('SIGTERM', shutdown);
+    process.on('SIGINT', shutdown);
   })
   .catch((error) => {
     // e.g. REDIS_URL is set but Redis isn't running. Better to stop than to start

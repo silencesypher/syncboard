@@ -11,6 +11,12 @@ services:
       - '5432:5432'
     volumes:
       - postgres_data:/var/lib/postgresql/data
+    # Lets other services wait until Postgres actually accepts connections
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U syncboard -d syncboard']
+      interval: 5s
+      timeout: 3s
+      retries: 10
 
   # In-memory data store. We use it for two things:
   #  1. Socket.IO's Redis adapter: lets several app servers share live updates
@@ -22,6 +28,28 @@ services:
     restart: unless-stopped
     ports:
       - '6379:6379'
+
+  # The whole app in Docker, built from the Dockerfile (like it runs in production).
+  # Only started when asked for:   docker compose --profile app up --build
+  # Plain `docker compose up -d` still starts just Postgres and Redis for `npm run dev`.
+  app:
+    profiles: ['app']
+    build: .
+    container_name: syncboard-app
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    environment:
+      # Inside Docker's network, services reach each other by their service name
+      DATABASE_URL: postgresql://syncboard:syncboard_secret@postgres:5432/syncboard?schema=public
+      REDIS_URL: redis://redis:6379
+      NEXTAUTH_URL: http://localhost:${APP_PORT:-3000}
+      # Taken from your .env file (Compose reads it automatically); refuses to start without it
+      NEXTAUTH_SECRET: ${NEXTAUTH_SECRET:?Set NEXTAUTH_SECRET in .env}
+    ports:
+      - '${APP_PORT:-3000}:3000'
 
 volumes:
   postgres_data:

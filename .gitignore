@@ -2,3 +2,5 @@ node_modules/
 .next/
 .env
 *.tsbuildinfo
+# compiled custom server (npm run build:server)
+/dist/
