@@ -43,6 +43,57 @@ export function getMembership(boardId: string, userId: string) {
   });
 }
 
+export type BoardAccess = { userId: string; role: Role };
+
+/**
+ * The checks every board route starts with, in one place:
+ *   not logged in              -> 401
+ *   not a member of the board  -> 404 (we don't reveal that the board exists)
+ *   role lower than `minimum`  -> 403
+ * Returns either the caller's access info, or the error response to send back.
+ *
+ * Usage in a route:
+ *   const access = await requireBoardAccess(params.id);
+ *   if (access instanceof NextResponse) return access;
+ */
+export async function requireBoardAccess(
+  boardId: string,
+  minimum: Role = 'MEMBER',
+  forbiddenMessage = 'You do not have permission to do this'
+): Promise<BoardAccess | NextResponse> {
+  const userId = await getCurrentUserId();
+  if (!userId) return jsonError('Unauthorized', 401);
+
+  const membership = await getMembership(boardId, userId);
+  if (!membership) return jsonError('Board not found', 404);
+  if (!hasRole(membership.role, minimum)) return jsonError(forbiddenMessage, 403);
+
+  return { userId, role: membership.role };
+}
+
+/**
+ * Marks the board as "just changed", so the dashboard (sorted by updatedAt)
+ * shows boards with recent task/column activity first.
+ * `db` can be the normal client or a transaction client.
+ */
+export function touchBoard(db: Prisma.TransactionClient, boardId: string) {
+  return db.board.update({ where: { id: boardId }, data: { updatedAt: new Date() } });
+}
+
+/**
+ * Gives the items `order` = 0, 1, 2, ... in the order of `ids`,
+ * writing only the rows whose order actually changed.
+ */
+export async function renumber(
+  ids: string[],
+  currentOrder: Map<string, number>,
+  update: (id: string, order: number) => Promise<unknown>
+) {
+  for (const [index, id] of ids.entries()) {
+    if (currentOrder.get(id) !== index) await update(id, index);
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Reusable Prisma query pieces
 // ---------------------------------------------------------------------------
@@ -55,6 +106,11 @@ export const publicUserSelect = {
   image: true,
 } satisfies Prisma.UserSelect;
 
+/** A task as the frontend wants it: with the assignee's public details. */
+export const taskInclude = {
+  assignee: { select: publicUserSelect },
+} satisfies Prisma.TaskInclude;
+
 /** Everything the frontend needs to draw a board: columns → tasks → assignee, plus members. */
 export const fullBoardInclude = {
   columns: {
@@ -62,7 +118,7 @@ export const fullBoardInclude = {
     include: {
       tasks: {
         orderBy: { order: 'asc' },
-        include: { assignee: { select: publicUserSelect } },
+        include: taskInclude,
       },
     },
   },

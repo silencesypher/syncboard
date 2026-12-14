@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
 import { updateBoardSchema } from '@/lib/validations';
-import { fullBoardInclude, getCurrentUserId, getMembership, hasRole, jsonError, readJson } from '@/lib/api';
+import { fullBoardInclude, jsonError, readJson, requireBoardAccess } from '@/lib/api';
 
 // The folder name [id] is a "dynamic segment": for /api/boards/abc123,
 // Next.js passes { params: { id: 'abc123' } } as the second argument.
@@ -10,12 +10,8 @@ type RouteContext = { params: { id: string } };
 // GET /api/boards/:id — one board with all its columns, tasks and members
 export async function GET(_req: NextRequest, { params }: RouteContext) {
   try {
-    const userId = await getCurrentUserId();
-    if (!userId) return jsonError('Unauthorized', 401);
-
-    // Non-members get 404, not 403: we don't even admit the board exists.
-    const membership = await getMembership(params.id, userId);
-    if (!membership) return jsonError('Board not found', 404);
+    const access = await requireBoardAccess(params.id);
+    if (access instanceof NextResponse) return access;
 
     const board = await prisma.board.findUnique({
       where: { id: params.id },
@@ -33,14 +29,8 @@ export async function GET(_req: NextRequest, { params }: RouteContext) {
 // PUT /api/boards/:id — rename / change description. ADMIN or OWNER only.
 export async function PUT(req: NextRequest, { params }: RouteContext) {
   try {
-    const userId = await getCurrentUserId();
-    if (!userId) return jsonError('Unauthorized', 401);
-
-    const membership = await getMembership(params.id, userId);
-    if (!membership) return jsonError('Board not found', 404);
-    if (!hasRole(membership.role, 'ADMIN')) {
-      return jsonError('Only admins can edit this board', 403);
-    }
+    const access = await requireBoardAccess(params.id, 'ADMIN', 'Only admins can edit this board');
+    if (access instanceof NextResponse) return access;
 
     const validation = updateBoardSchema.safeParse(await readJson(req));
     if (!validation.success) {
@@ -64,14 +54,8 @@ export async function PUT(req: NextRequest, { params }: RouteContext) {
 // memberships disappear too, thanks to onDelete: Cascade in the schema.
 export async function DELETE(_req: NextRequest, { params }: RouteContext) {
   try {
-    const userId = await getCurrentUserId();
-    if (!userId) return jsonError('Unauthorized', 401);
-
-    const membership = await getMembership(params.id, userId);
-    if (!membership) return jsonError('Board not found', 404);
-    if (!hasRole(membership.role, 'OWNER')) {
-      return jsonError('Only the owner can delete this board', 403);
-    }
+    const access = await requireBoardAccess(params.id, 'OWNER', 'Only the owner can delete this board');
+    if (access instanceof NextResponse) return access;
 
     await prisma.board.delete({ where: { id: params.id } });
 
