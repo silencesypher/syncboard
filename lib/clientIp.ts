@@ -8,14 +8,24 @@ import type { IncomingMessage } from 'node:http';
 export const CLIENT_IP_HEADER = 'x-syncboard-client-ip';
 
 /**
- * The visitor's IP address.
- * - Reached directly: the address of the TCP connection.
- * - Behind proxies (hosting platforms, nginx): the connection comes from the proxy,
- *   and each proxy APPENDS the address it saw to X-Forwarded-For. Anyone can send
- *   a fake X-Forwarded-For, so we count TRUSTED_PROXY_HOPS entries from the RIGHT
- *   (the ones our own proxies added) and ignore everything to the left of that.
+ * The visitor's IP address, in order of preference:
+ * 1. TRUSTED_CLIENT_IP_HEADER (e.g. "x-real-ip"): some hosts (Railway, nginx setups)
+ *    put the visitor's IP in one header that their proxy always OVERWRITES. Only set
+ *    this when that's true for your host: when the app is reached directly, anyone
+ *    could send that header and pretend to be any IP.
+ * 2. TRUSTED_PROXY_HOPS: other proxies APPEND the address they saw to X-Forwarded-For.
+ *    Anyone can send a fake X-Forwarded-For, so we count that many entries from the
+ *    RIGHT (the ones our own proxies added) and ignore everything to the left.
+ * 3. Otherwise (reached directly): the address of the TCP connection.
  */
 export function resolveClientIp(req: IncomingMessage): string {
+  const trustedHeader = process.env.TRUSTED_CLIENT_IP_HEADER?.trim().toLowerCase();
+  if (trustedHeader) {
+    const value = req.headers[trustedHeader];
+    const address = (Array.isArray(value) ? value[0] : value)?.split(',')[0].trim();
+    if (address) return address;
+  }
+
   const hops = Number(process.env.TRUSTED_PROXY_HOPS) || 0;
   const forwardedFor = req.headers['x-forwarded-for'];
 
