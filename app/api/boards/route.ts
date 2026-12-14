@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
 import { createBoardSchema } from '@/lib/validations';
+import { BOARD_TEMPLATES } from '@/lib/boardTemplates';
 import { fullBoardInclude, getCurrentUserId, jsonError, readJson } from '@/lib/api';
 
 // GET /api/boards — every board the logged-in user is a member of
@@ -23,7 +24,7 @@ export async function GET() {
   }
 }
 
-// POST /api/boards — create a board. Body: { title, description? }
+// POST /api/boards — create a board. Body: { title, description?, template? }
 export async function POST(req: NextRequest) {
   try {
     const userId = await getCurrentUserId();
@@ -34,19 +35,18 @@ export async function POST(req: NextRequest) {
       return jsonError(validation.error.errors[0].message, 400);
     }
 
-    // A "nested create": the board, its 3 starting columns and the creator's
+    const { template, ...boardData } = validation.data;
+    const columnTitles = BOARD_TEMPLATES[template].columns;
+
+    // A "nested create": the board, its starting columns and the creator's
     // OWNER membership are all saved in ONE database transaction —
     // either all of it is saved, or (if anything fails) none of it.
     const board = await prisma.board.create({
       data: {
-        ...validation.data,
+        ...boardData,
         createdById: userId,
         columns: {
-          create: [
-            { title: 'To Do', order: 0 },
-            { title: 'In Progress', order: 1 },
-            { title: 'Done', order: 2 },
-          ],
+          create: columnTitles.map((title, order) => ({ title, order })),
         },
         members: {
           create: { userId, role: 'OWNER' },

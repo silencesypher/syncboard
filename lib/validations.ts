@@ -1,11 +1,20 @@
 import { z } from 'zod';
 
-export const createBoardSchema = z.object({
-  title: z.string().min(1, 'Title is required').max(100, 'Title is too long'),
-  description: z.string().max(500, 'Description is too long').optional(),
+const boardFields = z.object({
+  title: z.string().trim().min(1, 'Title is required').max(100, 'Title is too long'),
+  description: z.string().trim().max(500, 'Description is too long').optional(),
 });
 
-export const updateBoardSchema = createBoardSchema.partial();
+// Which starting columns a new board gets (see BOARD_TEMPLATES in lib/boardTemplates.ts)
+export const boardTemplateSchema = z.enum(['blank', 'kanban', 'sprint']);
+
+// Creating: title, description and a template...
+export const createBoardSchema = boardFields.extend({
+  template: boardTemplateSchema.optional().default('kanban'),
+});
+
+// ...editing: only title/description, all optional. The template only matters at creation.
+export const updateBoardSchema = boardFields.partial();
 
 export const createColumnSchema = z.object({
   title: z.string().min(1, 'Title is required').max(50, 'Title is too long'),
