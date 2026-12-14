@@ -117,7 +117,8 @@ health at `GET /api/health`.
 | `NEXTAUTH_SECRET` | yes | Long random string used to sign login cookies |
 | `NEXTAUTH_URL` | yes | The public URL of the app, e.g. `https://syncboard.example.com` |
 | `REDIS_URL` | no | Enables multi-instance live updates and rate limiting. Without it the app runs as a single instance |
-| `TRUSTED_PROXY_HOPS` | no | Number of proxies in front of the app (for the visitor's real IP in rate limiting). `0` when reached directly |
+| `TRUSTED_CLIENT_IP_HEADER` | no | Header holding the visitor's IP, set by your host's proxy (Railway: `x-real-ip`). Used for rate limiting. Leave empty when the app is reached directly |
+| `TRUSTED_PROXY_HOPS` | no | Alternative for hosts that use `X-Forwarded-For`: number of proxies in front of the app. `0` when reached directly |
 | `PORT` | no | Defaults to `3000` |
 | `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET` | no | Enables GitHub sign-in |
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | no | Enables Google sign-in |
@@ -152,13 +153,6 @@ server/         the custom server: Next.js + Socket.IO
 types/          shared types, including the typed socket events
 prisma/         schema and migrations
 ```
-
-## Credits
-
-This project was rebuilt from scratch, step by step, as a learning project, based on
-[SyncBoard by Amna Khan](https://github.com/AmnaKhan1323/syncboard) (MIT). It extends the
-original with multi-instance scaling through Redis, rate limiting, live access revocation,
-cursor-paginated chat, a production Docker image and a health check.
 
 ## License
 
