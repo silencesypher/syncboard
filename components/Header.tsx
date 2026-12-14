@@ -1,14 +1,15 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import Link from 'next/link';
 import { signOut, useSession } from 'next-auth/react';
 import { ChevronRight, LogOut } from 'lucide-react';
 import Avatar from '@/components/ui/Avatar';
 import Logo from '@/components/landing/Logo';
+import { useDismiss } from '@/hooks/useDismiss';
 
 interface HeaderProps {
-  /** Shown as "SyncBoard > Board title" on board pages (step 11) */
+  /** Shown as "SyncBoard > Board title" on board pages */
   boardTitle?: string;
 }
 
@@ -17,24 +18,8 @@ export default function Header({ boardTitle }: HeaderProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
 
-  // Close the menu when clicking anywhere outside it, or pressing Escape
-  useEffect(() => {
-    if (!menuOpen) return;
-
-    const handleClick = (e: MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) setMenuOpen(false);
-    };
-    const handleKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setMenuOpen(false);
-    };
-
-    document.addEventListener('mousedown', handleClick);
-    document.addEventListener('keydown', handleKey);
-    return () => {
-      document.removeEventListener('mousedown', handleClick);
-      document.removeEventListener('keydown', handleKey);
-    };
-  }, [menuOpen]); // listeners only exist while the menu is open
+  const closeMenu = useCallback(() => setMenuOpen(false), []);
+  useDismiss(menuRef, menuOpen, closeMenu); // click outside or Escape closes it
 
   return (
     <header className="h-16 border-b border-surface-800/50 bg-surface-950/80 backdrop-blur-xl px-4 flex items-center justify-between sticky top-0 z-40">
