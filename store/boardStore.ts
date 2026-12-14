@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import type { Board, Column, Task } from '@/types';
+import type { BoardEvent } from '@/types/socket';
 
 // ---------------------------------------------------------------------------
 // Small pure helpers. They never change their input; they return new arrays.
@@ -33,14 +34,18 @@ interface BoardState {
   renameColumn: (columnId: string, title: string) => void;
   removeColumn: (columnId: string) => void;
   moveColumn: (fromIndex: number, toIndex: number) => void;
+  setColumnOrder: (columnIds: string[]) => void;
 
   addTask: (task: Task) => void;
   updateTask: (task: Task) => void;
   removeTask: (taskId: string) => void;
   moveTask: (taskId: string, toColumnId: string, toIndex: number) => void;
+
+  /** Applies a change made by someone else (it arrived over the live connection) */
+  applyEvent: (event: BoardEvent) => void;
 }
 
-export const useBoardStore = create<BoardState>((set) => {
+export const useBoardStore = create<BoardState>((set, get) => {
   // Runs `change` on the current board (if there is one) and stores the result
   const updateBoard = (change: (board: Board) => Board) =>
     set((state) => (state.board ? { board: change(state.board) } : state));
@@ -68,6 +73,16 @@ export const useBoardStore = create<BoardState>((set) => {
 
     moveColumn: (fromIndex, toIndex) =>
       updateColumns((columns) => withOrder(moveItem(columns, fromIndex, toIndex))),
+
+    // Puts the columns in the order of `columnIds` (any column not in the list goes last)
+    setColumnOrder: (columnIds) =>
+      updateColumns((columns) => {
+        const position = (id: string) => {
+          const index = columnIds.indexOf(id);
+          return index === -1 ? Infinity : index;
+        };
+        return withOrder([...columns].sort((a, b) => position(a.id) - position(b.id)));
+      }),
 
     // ---- Tasks ----
 
@@ -114,5 +129,46 @@ export const useBoardStore = create<BoardState>((set) => {
           return tasks.length === c.tasks.length && c.id !== toColumnId ? c : { ...c, tasks: withOrder(tasks) };
         });
       }),
+
+    // ---- Live updates ----
+    // Every remote change is translated into one of the actions above, so there is
+    // exactly ONE place that knows how each kind of change affects the board.
+    // All of these are safe to apply twice ("idempotent"): adding an existing task
+    // does nothing, moving a task to where it already is changes nothing, etc.
+    applyEvent: (event) => {
+      const store = get();
+
+      switch (event.type) {
+        case 'board:updated':
+          return updateBoard((board) => ({ ...board, title: event.title, description: event.description }));
+        case 'board:deleted':
+          return; // the page handles this one (it shows a message instead of the board)
+        case 'column:created':
+          return store.addColumn(event.column);
+        case 'column:renamed':
+          return store.renameColumn(event.columnId, event.title);
+        case 'columns:reordered':
+          return store.setColumnOrder(event.columnIds);
+        case 'column:deleted':
+          return store.removeColumn(event.columnId);
+        case 'task:created':
+          return store.addTask(event.task);
+        case 'task:updated': {
+          const { task } = event;
+          const exists = store.board?.columns.some((c) => c.tasks.some((t) => t.id === task.id));
+          if (!exists) store.addTask(task);
+          store.moveTask(task.id, task.columnId, task.order); // its (possibly new) place
+          return store.updateTask(task); // its (possibly new) fields
+        }
+        case 'task:deleted':
+          return store.removeTask(event.taskId);
+        default: {
+          // "Exhaustiveness check": if a new event type is added to BoardEvent and
+          // not handled above, `event` is no longer `never` here -> TypeScript error.
+          const unhandled: never = event;
+          return unhandled;
+        }
+      }
+    },
   };
 });

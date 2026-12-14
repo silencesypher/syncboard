@@ -2,17 +2,15 @@ import type { Server as HttpServer } from 'node:http';
 import { Server } from 'socket.io';
 import { getToken } from 'next-auth/jwt';
 import prisma from '@/lib/prisma';
-import type {
-  ClientToServerEvents,
-  InterServerEvents,
-  ServerToClientEvents,
-  SocketData,
+import {
+  boardRoom,
+  type ClientToServerEvents,
+  type InterServerEvents,
+  type ServerToClientEvents,
+  type SocketData,
 } from '@/types/socket';
 
 export type IOServer = Server<ClientToServerEvents, ServerToClientEvents, InterServerEvents, SocketData>;
-
-/** Each board gets its own "room". Emitting to a room reaches only the sockets in it. */
-export const boardRoom = (boardId: string) => `board:${boardId}`;
 
 /** "a=1; b=2" -> { a: '1', b: '2' } (what getToken() expects) */
 function parseCookies(header: string | undefined): Record<string, string> {
@@ -105,6 +103,9 @@ export function createSocketServer(httpServer: HttpServer): IOServer {
       await broadcastPresence(io, boardId);
     }
   });
+
+  // Make it reachable from the API routes (see lib/realtime.ts)
+  globalThis.socketServer = io;
 
   return io;
 }

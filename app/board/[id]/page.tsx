@@ -16,7 +16,7 @@ import { useBoardStore } from '@/store/boardStore';
 import { cn } from '@/lib/utils';
 import type { Board } from '@/types';
 
-type Status = 'loading' | 'ready' | 'not-found' | 'error';
+type Status = 'loading' | 'ready' | 'not-found' | 'deleted' | 'error';
 
 // Pages get the URL's dynamic segments as `params`: /board/abc123 -> params.id = 'abc123'
 export default function BoardPage({ params }: { params: { id: string } }) {
@@ -29,8 +29,6 @@ export default function BoardPage({ params }: { params: { id: string } }) {
   const [syncError, setSyncError] = useState('');
   const [openTaskId, setOpenTaskId] = useState<string | null>(null);
 
-  // Live connection: only once the board has loaded (hooks must still be called on every render)
-  const { status: connection, onlineUserIds } = useBoardSocket(boardId, status === 'ready');
 
   const loadBoard = useCallback(async () => {
     try {
@@ -64,6 +62,15 @@ export default function BoardPage({ params }: { params: { id: string } }) {
     [loadBoard]
   );
 
+  // Live connection: only once the board has loaded (hooks must still be called on every render)
+  const { status: connection, onlineUserIds } = useBoardSocket(boardId, status === 'ready', {
+    onJoined: () => loadBoard(),
+    onBoardDeleted: () => {
+      setOpenTaskId(null);
+      setStatus('deleted');
+    },
+  });
+
   if (status === 'loading' || (status === 'ready' && !board)) {
     return (
       <PageShell>
@@ -76,14 +83,21 @@ export default function BoardPage({ params }: { params: { id: string } }) {
 
   if (status !== 'ready' || !board) {
     const notFound = status === 'not-found';
+    const deleted = status === 'deleted';
     return (
       <PageShell>
         <div className="flex-1 flex flex-col items-center justify-center text-center px-6">
-          <h1 className="text-xl font-bold mb-2">{notFound ? 'Board not found' : 'Could not load this board'}</h1>
+          <h1 className="text-xl font-bold mb-2">
+            {deleted ? 'This board was deleted' : notFound ? 'Board not found' : 'Could not load this board'}
+          </h1>
           <p className="text-surface-400 mb-6">
-            {notFound ? "This board doesn't exist, or you're not a member of it." : 'Please try again.'}
+            {deleted
+              ? 'Its owner deleted it while you had it open.'
+              : notFound
+                ? "This board doesn't exist, or you're not a member of it."
+                : 'Please try again.'}
           </p>
-          {notFound ? (
+          {notFound || deleted ? (
             <Link href="/dashboard" className="text-brand-400 hover:text-brand-300 font-medium">
               Back to your boards
             </Link>

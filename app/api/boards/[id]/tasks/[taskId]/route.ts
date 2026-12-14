@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { broadcastToBoard, toWire } from '@/lib/realtime';
+import type { Task } from '@/types';
 import type { Prisma } from '@prisma/client';
 import prisma from '@/lib/prisma';
 import { updateTaskSchema } from '@/lib/validations';
@@ -95,6 +97,12 @@ export async function PUT(req: NextRequest, { params }: RouteContext) {
       return result;
     });
 
+    broadcastToBoard({
+      boardId: params.id,
+      req,
+      userId: access.userId,
+      event: { type: 'task:updated', task: toWire<Task>(updated) },
+    });
     return NextResponse.json(updated);
   } catch (error) {
     console.error('Failed to update task:', error);
@@ -103,7 +111,7 @@ export async function PUT(req: NextRequest, { params }: RouteContext) {
 }
 
 // DELETE /api/boards/:id/tasks/:taskId
-export async function DELETE(_req: NextRequest, { params }: RouteContext) {
+export async function DELETE(req: NextRequest, { params }: RouteContext) {
   try {
     const access = await requireBoardAccess(params.id);
     if (access instanceof NextResponse) return access;
@@ -119,6 +127,12 @@ export async function DELETE(_req: NextRequest, { params }: RouteContext) {
       await touchBoard(tx, params.id);
     });
 
+    broadcastToBoard({
+      boardId: params.id,
+      req,
+      userId: access.userId,
+      event: { type: 'task:deleted', taskId: task.id },
+    });
     return new NextResponse(null, { status: 204 });
   } catch (error) {
     console.error('Failed to delete task:', error);

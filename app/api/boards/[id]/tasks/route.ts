@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { broadcastToBoard, toWire } from '@/lib/realtime';
+import type { Task } from '@/types';
 import prisma from '@/lib/prisma';
 import { createTaskSchema } from '@/lib/validations';
 import { getMembership, jsonError, readJson, requireBoardAccess, taskInclude, touchBoard } from '@/lib/api';
@@ -41,6 +43,12 @@ export async function POST(req: NextRequest, { params }: RouteContext) {
       return created;
     });
 
+    broadcastToBoard({
+      boardId: params.id,
+      req,
+      userId: access.userId,
+      event: { type: 'task:created', task: toWire<Task>(task) },
+    });
     return NextResponse.json(task, { status: 201 });
   } catch (error) {
     console.error('Failed to create task:', error);

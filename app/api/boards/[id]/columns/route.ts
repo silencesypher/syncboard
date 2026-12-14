@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { broadcastToBoard, toWire } from '@/lib/realtime';
+import type { Column } from '@/types';
 import prisma from '@/lib/prisma';
 import { createColumnSchema, reorderColumnsSchema } from '@/lib/validations';
 import { jsonError, readJson, renumber, requireBoardAccess, taskInclude, touchBoard } from '@/lib/api';
@@ -25,6 +27,12 @@ export async function POST(req: NextRequest, { params }: RouteContext) {
       return created;
     });
 
+    broadcastToBoard({
+      boardId: params.id,
+      req,
+      userId: access.userId,
+      event: { type: 'column:created', column: toWire<Column>(column) },
+    });
     return NextResponse.json(column, { status: 201 });
   } catch (error) {
     console.error('Failed to create column:', error);
@@ -65,6 +73,12 @@ export async function PUT(req: NextRequest, { params }: RouteContext) {
       await touchBoard(tx, params.id);
     });
 
+    broadcastToBoard({
+      boardId: params.id,
+      req,
+      userId: access.userId,
+      event: { type: 'columns:reordered', columnIds },
+    });
     return new NextResponse(null, { status: 204 });
   } catch (error) {
     if (error instanceof InvalidOrderError) {

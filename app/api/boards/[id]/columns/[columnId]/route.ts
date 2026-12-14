@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { broadcastToBoard } from '@/lib/realtime';
 import prisma from '@/lib/prisma';
 import { updateColumnSchema } from '@/lib/validations';
 import { jsonError, readJson, renumber, requireBoardAccess, taskInclude, touchBoard } from '@/lib/api';
@@ -33,6 +34,12 @@ export async function PUT(req: NextRequest, { params }: RouteContext) {
       touchBoard(prisma, params.id),
     ]);
 
+    broadcastToBoard({
+      boardId: params.id,
+      req,
+      userId: access.userId,
+      event: { type: 'column:renamed', columnId: column.id, title: column.title },
+    });
     return NextResponse.json(column);
   } catch (error) {
     console.error('Failed to rename column:', error);
@@ -42,7 +49,7 @@ export async function PUT(req: NextRequest, { params }: RouteContext) {
 
 // DELETE /api/boards/:id/columns/:columnId — removes the column AND its tasks.
 // That destroys other people's work, so it needs ADMIN or OWNER.
-export async function DELETE(_req: NextRequest, { params }: RouteContext) {
+export async function DELETE(req: NextRequest, { params }: RouteContext) {
   try {
     const access = await requireBoardAccess(params.id, 'ADMIN', 'Only admins can delete columns');
     if (access instanceof NextResponse) return access;
@@ -68,6 +75,12 @@ export async function DELETE(_req: NextRequest, { params }: RouteContext) {
       await touchBoard(tx, params.id);
     });
 
+    broadcastToBoard({
+      boardId: params.id,
+      req,
+      userId: access.userId,
+      event: { type: 'column:deleted', columnId: params.columnId },
+    });
     return new NextResponse(null, { status: 204 });
   } catch (error) {
     console.error('Failed to delete column:', error);
