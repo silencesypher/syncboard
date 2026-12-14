@@ -11,7 +11,9 @@ import TaskModal from '@/components/TaskModal';
 import Avatar from '@/components/ui/Avatar';
 import Button from '@/components/ui/Button';
 import Spinner from '@/components/ui/Spinner';
+import { useBoardSocket, type ConnectionStatus } from '@/hooks/useBoardSocket';
 import { useBoardStore } from '@/store/boardStore';
+import { cn } from '@/lib/utils';
 import type { Board } from '@/types';
 
 type Status = 'loading' | 'ready' | 'not-found' | 'error';
@@ -26,6 +28,9 @@ export default function BoardPage({ params }: { params: { id: string } }) {
   const [status, setStatus] = useState<Status>('loading');
   const [syncError, setSyncError] = useState('');
   const [openTaskId, setOpenTaskId] = useState<string | null>(null);
+
+  // Live connection: only once the board has loaded (hooks must still be called on every render)
+  const { status: connection, onlineUserIds } = useBoardSocket(boardId, status === 'ready');
 
   const loadBoard = useCallback(async () => {
     try {
@@ -105,12 +110,28 @@ export default function BoardPage({ params }: { params: { id: string } }) {
           <h1 className="text-lg font-semibold truncate">{board.title}</h1>
           {board.description && <p className="text-sm text-surface-400 truncate">{board.description}</p>}
         </div>
-        <div className="flex items-center -space-x-2" aria-label={`${board.members.length} members`}>
-          {board.members.slice(0, 5).map((m) => (
-            <div key={m.userId} title={`${m.user.name ?? m.user.email} (${m.role.toLowerCase()})`}>
-              <Avatar name={m.user.name} image={m.user.image} size="sm" className="ring-2 ring-surface-950 rounded-full" />
-            </div>
-          ))}
+        <div className="flex items-center gap-4 flex-shrink-0">
+          <ConnectionBadge status={connection} />
+          <div className="flex items-center -space-x-2" aria-label={`${onlineUserIds.length} of ${board.members.length} members online`}>
+            {/* Online members first */}
+            {[...board.members]
+              .sort((a, b) => Number(onlineUserIds.includes(b.userId)) - Number(onlineUserIds.includes(a.userId)))
+              .slice(0, 5)
+              .map((m) => {
+                const isOnline = onlineUserIds.includes(m.userId);
+                return (
+                  <div key={m.userId} title={`${m.user.name ?? m.user.email} (${m.role.toLowerCase()})${isOnline ? ' · online' : ''}`}>
+                    <Avatar
+                      name={m.user.name}
+                      image={m.user.image}
+                      size="sm"
+                      showOnlineIndicator={isOnline}
+                      className={cn('ring-2 ring-surface-950 rounded-full', !isOnline && 'opacity-50')}
+                    />
+                  </div>
+                );
+              })}
+          </div>
         </div>
       </div>
 
@@ -147,6 +168,30 @@ export default function BoardPage({ params }: { params: { id: string } }) {
         )}
       </AnimatePresence>
     </PageShell>
+  );
+}
+
+const connectionLabels: Record<ConnectionStatus, string> = {
+  connecting: 'Connecting...',
+  live: 'Live',
+  offline: 'Offline',
+};
+
+// Shows whether other people's changes can reach us right now
+function ConnectionBadge({ status }: { status: ConnectionStatus }) {
+  return (
+    <span
+      title={status === 'offline' ? 'Not connected. Reload the page to see the latest changes.' : undefined}
+      className={cn(
+        'hidden sm:inline-flex items-center gap-1.5 text-xs font-medium px-2 py-1 rounded-full border',
+        status === 'live' && 'text-green-400 border-green-500/30 bg-green-500/10',
+        status === 'connecting' && 'text-yellow-400 border-yellow-500/30 bg-yellow-500/10',
+        status === 'offline' && 'text-surface-400 border-surface-700 bg-surface-800/50'
+      )}
+    >
+      <span className={cn('w-1.5 h-1.5 rounded-full bg-current', status === 'connecting' && 'animate-pulse')} />
+      {connectionLabels[status]}
+    </span>
   );
 }
 
