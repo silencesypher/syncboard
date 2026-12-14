@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { io, type Socket } from 'socket.io-client';
 import { setCurrentSocketId } from '@/lib/sendJson';
 import { useBoardStore } from '@/store/boardStore';
+import type { ChatMessage } from '@/types';
 import type { ClientToServerEvents, ServerToClientEvents } from '@/types/socket';
 
 type BoardSocket = Socket<ServerToClientEvents, ClientToServerEvents>;
@@ -14,6 +15,8 @@ interface BoardSocketHandlers {
   onJoined: () => void;
   /** Someone deleted the board */
   onBoardDeleted: () => void;
+  /** Someone sent a chat message */
+  onMessage: (message: ChatMessage) => void;
 }
 
 /**
@@ -75,6 +78,7 @@ export function useBoardSocket(boardId: string, enabled: boolean, handlers: Boar
     socket.on('board:event', ({ boardId: eventBoardId, event }) => {
       if (eventBoardId !== boardId) return;
       if (event.type === 'board:deleted') handlersRef.current.onBoardDeleted();
+      else if (event.type === 'message:created') handlersRef.current.onMessage(event.message);
       else useBoardStore.getState().applyEvent(event); // getState(): read the store outside React
     });
 

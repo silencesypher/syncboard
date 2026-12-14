@@ -4,7 +4,8 @@ import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useSession } from 'next-auth/react';
 import { AnimatePresence } from 'framer-motion';
-import { X } from 'lucide-react';
+import { MessageSquare, X } from 'lucide-react';
+import ChatPanel from '@/components/ChatPanel';
 import Header from '@/components/Header';
 import KanbanBoard from '@/components/KanbanBoard';
 import TaskModal from '@/components/TaskModal';
@@ -12,6 +13,7 @@ import Avatar from '@/components/ui/Avatar';
 import Button from '@/components/ui/Button';
 import Spinner from '@/components/ui/Spinner';
 import { useBoardSocket, type ConnectionStatus } from '@/hooks/useBoardSocket';
+import { useChat } from '@/hooks/useChat';
 import { useBoardStore } from '@/store/boardStore';
 import { cn } from '@/lib/utils';
 import type { Board } from '@/types';
@@ -28,7 +30,10 @@ export default function BoardPage({ params }: { params: { id: string } }) {
   const [status, setStatus] = useState<Status>('loading');
   const [syncError, setSyncError] = useState('');
   const [openTaskId, setOpenTaskId] = useState<string | null>(null);
+  const [chatOpen, setChatOpen] = useState(false);
+  const [unreadCount, setUnreadCount] = useState(0);
 
+  const chat = useChat(boardId, status === 'ready');
 
   const loadBoard = useCallback(async () => {
     try {
@@ -64,12 +69,25 @@ export default function BoardPage({ params }: { params: { id: string } }) {
 
   // Live connection: only once the board has loaded (hooks must still be called on every render)
   const { status: connection, onlineUserIds } = useBoardSocket(boardId, status === 'ready', {
-    onJoined: () => loadBoard(),
+    onJoined: () => {
+      loadBoard();
+      chat.loadLatest(); // messages sent while we weren't connected
+    },
     onBoardDeleted: () => {
       setOpenTaskId(null);
       setStatus('deleted');
     },
+    onMessage: (message) => {
+      chat.receive(message);
+      // Handlers are kept in a ref that is updated on every render, so chatOpen is current here
+      if (!chatOpen) setUnreadCount((n) => n + 1);
+    },
   });
+
+  const toggleChat = () => {
+    setChatOpen((open) => !open);
+    setUnreadCount(0);
+  };
 
   if (status === 'loading' || (status === 'ready' && !board)) {
     return (
@@ -116,6 +134,10 @@ export default function BoardPage({ params }: { params: { id: string } }) {
   const canDeleteColumns = myRole === 'OWNER' || myRole === 'ADMIN'; // hides the button; the API enforces it
   const openColumn = board.columns.find((c) => c.tasks.some((t) => t.id === openTaskId));
   const openTask = openColumn?.tasks.find((t) => t.id === openTaskId);
+  // Me, as the chat needs it (to show my messages before the server confirms them)
+  const currentUser = session?.user?.id
+    ? { id: session.user.id, name: session.user.name ?? null, email: session.user.email ?? '', image: session.user.image ?? null }
+    : null;
 
   return (
     <PageShell boardTitle={board.title}>
@@ -126,6 +148,24 @@ export default function BoardPage({ params }: { params: { id: string } }) {
         </div>
         <div className="flex items-center gap-4 flex-shrink-0">
           <ConnectionBadge status={connection} />
+          <button
+            onClick={toggleChat}
+            aria-pressed={chatOpen}
+            aria-label={unreadCount ? `Team chat, ${unreadCount} unread` : 'Team chat'}
+            className={cn(
+              'relative p-2 rounded-lg border transition-colors',
+              chatOpen
+                ? 'bg-brand-500/15 border-brand-500/40 text-brand-300'
+                : 'border-surface-700/50 text-surface-400 hover:text-white hover:bg-surface-800'
+            )}
+          >
+            <MessageSquare className="w-4 h-4" />
+            {unreadCount > 0 && (
+              <span className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-brand-500 text-white text-[10px] font-bold flex items-center justify-center">
+                {unreadCount > 9 ? '9+' : unreadCount}
+              </span>
+            )}
+          </button>
           <div className="flex items-center -space-x-2" aria-label={`${onlineUserIds.length} of ${board.members.length} members online`}>
             {/* Online members first */}
             {[...board.members]
@@ -158,14 +198,18 @@ export default function BoardPage({ params }: { params: { id: string } }) {
         </div>
       )}
 
-      <main className="flex-1 min-h-0">
-        <KanbanBoard
-          board={board}
-          canDeleteColumns={canDeleteColumns}
-          onOpenTask={setOpenTaskId}
-          onSyncError={handleSyncError}
-        />
-      </main>
+      <div className="flex-1 min-h-0 flex">
+        {/* min-w-0: lets the board shrink (and scroll sideways) when the chat takes space */}
+        <main className="flex-1 min-w-0">
+          <KanbanBoard
+            board={board}
+            canDeleteColumns={canDeleteColumns}
+            onOpenTask={setOpenTaskId}
+            onSyncError={handleSyncError}
+          />
+        </main>
+        {chatOpen && currentUser && <ChatPanel chat={chat} currentUser={currentUser} onClose={toggleChat} />}
+      </div>
 
       {/* The modal gets the task FROM THE STORE, so it always shows the latest version.
           If the task disappears (deleted), openTask becomes undefined and the modal closes. */}

@@ -63,3 +63,8 @@ export interface Message {
   user?: User;
   createdAt: string;
 }
+
+/** A chat message as the messages API returns it: always with its author */
+export interface ChatMessage extends Message {
+  user: User;
+}

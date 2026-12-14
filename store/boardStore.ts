@@ -162,6 +162,8 @@ export const useBoardStore = create<BoardState>((set, get) => {
         }
         case 'task:deleted':
           return store.removeTask(event.taskId);
+        case 'message:created':
+          return; // chat messages aren't board state: the chat (useChat) handles them
         default: {
           // "Exhaustiveness check": if a new event type is added to BoardEvent and
           // not handled above, `event` is no longer `never` here -> TypeScript error.

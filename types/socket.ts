@@ -1,7 +1,7 @@
 // The "contract" between the browser and the socket server: every event name
 // and the exact data it carries. Socket.IO uses these types to check both sides,
 // so a typo in an event name or a wrong payload becomes a TypeScript error.
-import type { Column, Task } from '@/types';
+import type { ChatMessage, Column, Task } from '@/types';
 
 /** The answer the server sends back for 'join-board' (an "acknowledgement") */
 export type JoinBoardResult = { ok: true; onlineUserIds: string[] } | { ok: false; error: string };
@@ -20,7 +20,8 @@ export type BoardEvent =
   | { type: 'column:deleted'; columnId: string }
   | { type: 'task:created'; task: Task }
   | { type: 'task:updated'; task: Task } // includes its (possibly new) columnId and order
-  | { type: 'task:deleted'; taskId: string };
+  | { type: 'task:deleted'; taskId: string }
+  | { type: 'message:created'; message: ChatMessage }; // team chat (not part of the board itself)
 
 /** Events the BROWSER sends to the server */
 export interface ClientToServerEvents {

@@ -67,7 +67,8 @@ export const updateTaskSchema = z.object({
 });
 
 export const createMessageSchema = z.object({
-  content: z.string().min(1, 'Message cannot be empty').max(2000, 'Message is too long'),
+  // trim() first, so a message of only spaces or newlines counts as empty
+  content: z.string().trim().min(1, 'Message cannot be empty').max(2000, 'Message is too long (2000 characters max)'),
 });
 
 export const registerSchema = z.object({
