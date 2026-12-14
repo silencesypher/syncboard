@@ -105,7 +105,8 @@ instance on Render's free plan. PostgreSQL comes from [Neon](https://neon.com)'s
 1. Create a Neon project and copy its **direct** (not pooled) connection string. Add
    `&connect_timeout=15` so a sleeping database has time to wake up.
 2. In Render: **New → Blueprint**, pick this repository, then fill in `DATABASE_URL` (from Neon)
-   and `NEXTAUTH_URL` (the site's address, e.g. `https://syncboard.onrender.com`).
+   and `NEXTAUTH_URL` (the site's exact address, e.g. `https://syncboard-xrua.onrender.com`).
+   Add `TRUSTED_CLIENT_IP_HEADER=true-client-ip` so rate limits count each visitor separately.
 3. The first deploy runs the database migrations automatically.
 
 On the free plan the app sleeps after 15 minutes without visitors; the next visit takes
@@ -131,7 +132,7 @@ about a minute while it wakes up.
 | `NEXTAUTH_SECRET` | yes | Long random string used to sign login cookies |
 | `NEXTAUTH_URL` | yes | The public URL of the app, e.g. `https://syncboard.example.com` |
 | `REDIS_URL` | no | Enables multi-instance live updates and rate limiting. Without it the app runs as a single instance |
-| `TRUSTED_CLIENT_IP_HEADER` | no | Header holding the visitor's IP, set by your host's proxy (Railway: `x-real-ip`). Used for rate limiting. Leave empty when the app is reached directly |
+| `TRUSTED_CLIENT_IP_HEADER` | no | Header holding the visitor's IP, set by your host's proxy (Render: `true-client-ip`, Railway: `x-real-ip`). Used for rate limiting. Leave empty when the app is reached directly |
 | `TRUSTED_PROXY_HOPS` | no | Alternative for hosts that use `X-Forwarded-For`: number of proxies in front of the app. `0` when reached directly |
 | `PORT` | no | Defaults to `3000` |
 | `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET` | no | Enables GitHub sign-in |

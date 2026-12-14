@@ -28,6 +28,10 @@ services:
       # Render generates a random secret once and keeps it
       - key: NEXTAUTH_SECRET
         generateValue: true
+      # The visitor's IP: Render's Cloudflare edge always overwrites this header
+      # (checked by sending a faked one). Used for rate limiting.
+      - key: TRUSTED_CLIENT_IP_HEADER
+        value: true-client-ip
       # Redis address from the Key Value service below (private network, no password)
       - key: REDIS_HOST
         fromService:
