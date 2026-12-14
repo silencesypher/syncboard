@@ -1,20 +1,72 @@
-# SyncBoard
+<div align="center">
 
-Real-time collaborative Kanban boards. Several people work on the same board at once:
-every change, chat message and membership change appears for everyone instantly,
-even when they are connected to different servers.
+# ⚡ SyncBoard
 
-**Stack:** Next.js 14 (App Router) · TypeScript · PostgreSQL + Prisma · Socket.IO · Redis · NextAuth · Tailwind CSS · Docker
+**Real-time collaborative Kanban boards: plan, track and ship together, live.**
+
+Move a task, write a comment, add a teammate, and everyone on the board sees it instantly.
+
+### [▶ Try the live demo](https://syncboard-xrua.onrender.com)
+
+![Next.js](https://img.shields.io/badge/Next.js_14-000000?logo=nextdotjs&logoColor=white)
+![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-4169E1?logo=postgresql&logoColor=white)
+![Socket.IO](https://img.shields.io/badge/Socket.IO-010101?logo=socketdotio&logoColor=white)
+![Redis](https://img.shields.io/badge/Redis-DC382D?logo=redis&logoColor=white)
+![Docker](https://img.shields.io/badge/Docker-2496ED?logo=docker&logoColor=white)
+![License: MIT](https://img.shields.io/badge/License-MIT-green)
+
+<sub>Hosted on a free plan: if the demo has been idle, the first visit takes about a minute to wake up.</sub>
+
+<img src="docs/screenshots/board.png" alt="A SyncBoard board with tasks in four columns and the team chat open" width="100%">
+
+</div>
+
+## Why this project
+
+Most Kanban demos stop at drag and drop in one browser. SyncBoard is built like a product a
+team would actually rely on:
+
+- **It's truly multiplayer.** Changes, chat and membership reach every open browser in real time, and keep working when the app runs on several servers.
+- **It's secure by default.** Every board API route checks who you are and what your role on that board allows, and the live connection does the same: removing someone cuts off their live access immediately.
+- **It's production-ready.** It runs as a Docker image with database migrations, health checks, graceful shutdown and rate limiting, and is deployed and live today.
 
 ## Features
 
-- **Kanban boards**: columns and tasks with drag and drop (mouse and keyboard), priorities, labels, due dates and assignees
-- **Live collaboration**: changes appear in every open browser immediately, with a live/connecting/offline indicator and who is online
-- **Team chat** per board: paged history, unread badge, optimistic sending
-- **Members and roles**: owners and admins add people by email, change roles and remove them; removed users lose live access immediately
-- **Accounts**: email and password sign-up and sign-in; GitHub and Google sign-in when their keys are configured
-- **Scales out**: run several app instances behind a load balancer; Redis shares live updates and presence between them
-- **Abuse protection**: Redis rate limits on sign-in, sign-up, chat and adding members
+| | |
+|---|---|
+| 📋 **Kanban boards** | Columns and tasks with drag and drop (mouse *and* keyboard), priorities, labels, due dates and assignees. Start blank or from a Kanban or Sprint template |
+| ⚡ **Live collaboration** | Every change appears for everyone instantly, with a Live / Connecting / Offline indicator and who's online right now |
+| 💬 **Team chat per board** | Instant sending, unread badge, and history that loads as you scroll up |
+| 👥 **Members and roles** | Owner, Admin and Member roles. Invite by email, change roles, remove people. Each role can only manage the roles below it |
+| 🔐 **Accounts** | Email and password, plus GitHub and Google sign-in when their keys are configured |
+| 📈 **Scales out** | Run several app servers behind a load balancer; Redis keeps live updates and presence in sync between them |
+| 🛡️ **Abuse protection** | Rate limits on sign-in, sign-up, chat and invites, counted per visitor |
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/dashboard.png" alt="Dashboard listing three boards with their members"><br><sub><b>Dashboard:</b> every board you're part of, with search</sub></td>
+    <td width="50%"><img src="docs/screenshots/task.png" alt="Editing a task: description, priority, assignee, due date and labels"><br><sub><b>Task details:</b> priority, assignee, due date and labels</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/members.png" alt="Board members dialog with owner, admin and member roles"><br><sub><b>Members and roles:</b> invite by email, promote, remove</sub></td>
+    <td width="50%"><img src="docs/screenshots/landing.png" alt="SyncBoard landing page"><br><sub><b>Landing page</b></sub></td>
+  </tr>
+</table>
+
+## Engineering highlights
+
+Some of the problems solved along the way, and how:
+
+- **No change is ever "half shown".** The server saves first and broadcasts second, so a live update always describes a saved change. Your own screen updates instantly (optimistic UI) and quietly corrects itself if the server says no.
+- **Nothing is lost when the connection drops.** After every reconnect the board is re-fetched, and every event can safely be applied twice, so a flaky network can't leave a board out of date.
+- **One rule for permissions.** "You can only manage people below your role" is one function, enforced by the API and reused by the UI to hide buttons you can't use.
+- **Chat history that doesn't skip or repeat.** Older messages load by cursor (not page number), so new messages arriving while you scroll can't shift the pages.
+- **Rate limits that can't be fooled.** Client IPs are read only from a proxy header that was *verified* to be overwritten by the host (tested by sending forged headers to the live site).
+- **Fails gracefully.** If Redis goes down, the app keeps working (health reports "degraded", not "down"); if the database goes down, the health check fails so the host restarts the app.
+- **Type-safe end to end.** Shared TypeScript types for every API body and socket event, Zod validation on every input, and an exhaustive event reducer: forgetting to handle a new event type fails the build.
+
+**Stack:** Next.js 14 (App Router) · React 18 · TypeScript · PostgreSQL + Prisma · Socket.IO · Redis · NextAuth · Zustand · Tailwind CSS · Framer Motion · Docker
 
 ## Architecture
 
